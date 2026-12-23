@@ -196,10 +196,10 @@ pkg_md5ok_dlls <- function(desc) {
     return(NA)
   }
   pkgdir <- dirname(dirname(attr(desc, "file")))
-  if (!file.exists(file.path(pkgdir, "libs"))) {
+  stored <- pkg_md5_stored(pkgdir)
+  if (!file.exists(file.path(pkgdir, "libs")) && length(stored) == 0) {
     return(TRUE)
   }
-  stored <- pkg_md5_stored(pkgdir)
   if (is.null(stored)) {
     return(NA)
   }
@@ -226,10 +226,7 @@ pkg_md5_disk <- function(pkgdir) {
   old <- getwd()
   on.exit(setwd(old), add = TRUE)
   setwd(pkgdir)
-  dll_files <- file.path(
-    "libs",
-    dir("libs", pattern = "[dD][lL][lL]$", recursive = TRUE)
-  )
+  dll_files <- dir(pattern = "[dD][lL][lL]$", recursive = TRUE)
   md5_files <- tools::md5sum(dll_files)
   order_by_name(structure(unname(md5_files), names = tolower(dll_files)))
 }

@@ -77,15 +77,64 @@ test_that("pkg_md5_disk", {
   dir.create(file.path(tmp, "libs"))
   dir.create(file.path(tmp, "libs", "i386"))
   dir.create(file.path(tmp, "libs", "x64"))
+  dir.create(file.path(tmp, "dlls"))
   writeBin(charToRaw("foo\n"), con = file.path(tmp, "libs", "i386", "foo.dll"))
   writeBin(charToRaw("bar\n"), con = file.path(tmp, "libs", "x64", "foo.dll"))
+  writeBin(charToRaw("baz\n"), con = file.path(tmp, "dlls", "baz.dll"))
   md5 <- pkg_md5_disk(tmp)
 
   exp <- c(
+    `dlls/baz.dll` = "258622b1688250cb619f3c9ccaefb7eb",
     `libs/i386/foo.dll` = "d3b07384d113edec49eaa6238ad5ff00",
     `libs/x64/foo.dll` = "c157a79031e1c40f85931829bc5fc552"
   )
   expect_identical(md5, exp)
+})
+
+test_that("pkg_md5ok_dlls checks dlls outside libs", {
+  skip_if_not(.Platform$OS.type == "windows")
+
+  dir.create(tmp <- tempfile())
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  dir.create(file.path(tmp, "Meta"))
+  dir.create(file.path(tmp, "libs", "x64"), recursive = TRUE)
+  dir.create(file.path(tmp, "dlls"))
+
+  dll1 <- file.path(tmp, "libs", "x64", "foo.dll")
+  dll2 <- file.path(tmp, "dlls", "bar.dll")
+  writeBin(charToRaw("foo\n"), con = dll1)
+  writeBin(charToRaw("bar\n"), con = dll2)
+
+  writeLines(
+    c(
+      paste0(unname(tools::md5sum(dll1)), " *libs/x64/foo.dll"),
+      paste0(unname(tools::md5sum(dll2)), " *dlls/bar.dll")
+    ),
+    file.path(tmp, "MD5")
+  )
+
+  desc <- structure(
+    list(Package = "testpkg"),
+    class = "packageDescription",
+    file = file.path(tmp, "Meta", "package.rds")
+  )
+
+  expect_true(pkg_md5ok_dlls(desc))
+
+  # Also works when there is no libs/ directory at all
+  unlink(file.path(tmp, "libs"), recursive = TRUE)
+  writeLines(
+    paste0(unname(tools::md5sum(dll2)), " *dlls/bar.dll"),
+    file.path(tmp, "MD5")
+  )
+  expect_true(pkg_md5ok_dlls(desc))
+
+  # Detects mismatch for dll outside libs/
+  writeLines(
+    "00000000000000000000000000000000 *dlls/bar.dll",
+    file.path(tmp, "MD5")
+  )
+  expect_false(pkg_md5ok_dlls(desc))
 })
 
 test_that("print.packages_info", {
